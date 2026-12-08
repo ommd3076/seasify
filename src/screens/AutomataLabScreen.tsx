@@ -6,8 +6,7 @@ import {
   Table as TableIcon,
   Play,
   Plus,
-  Check,
-  RotateCcw,
+  Download,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -17,8 +16,11 @@ import {
   YAxis,
   Tooltip,
 } from 'recharts';
+import PdaPanel from '@/components/automata/PdaPanel';
+import { exportDFAToJFLAPXml, triggerFileDownload } from '@/engine/automata/jflapExporter';
 
 export const AutomataLabScreen: React.FC = () => {
+  const [activeLayer, setActiveLayer] = useState<'dfa' | 'pda'>('dfa');
   const [selectedTokens, setSelectedTokens] = useState<string[]>([
     'Rise',
     'Hold',
@@ -46,6 +48,73 @@ export const AutomataLabScreen: React.FC = () => {
   return (
     <div data-testid="screen-automata-lab" className="space-y-6">
       <div data-testid="screen-pattern-engine" className="space-y-6">
+        {/* Dual-Layer Automata Switcher (Layer 1 DFA + Layer 2 PDA) */}
+        <div className="bg-surface rounded-[24px] p-3 border border-border shadow-panel flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              data-testid="tab-dfa-layer"
+              onClick={() => setActiveLayer('dfa')}
+              className={`px-4 py-2 rounded-full text-xs font-bold transition-all flex items-center gap-2 ${
+                activeLayer === 'dfa'
+                  ? 'bg-[#242424] text-white shadow-xs'
+                  : 'bg-surface-muted text-secondary-text hover:text-primary-text'
+              }`}
+            >
+              <span>Layer 1: DFA Pattern Recognizer</span>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-mono ${
+                  activeLayer === 'dfa'
+                    ? 'bg-[#A5F5A6] text-[#171A18]'
+                    : 'bg-white text-secondary-text'
+                }`}
+              >
+                Type-3
+              </span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="tab-pda-layer"
+              onClick={() => setActiveLayer('pda')}
+              className={`px-4 py-2 rounded-full text-xs font-bold transition-all flex items-center gap-2 ${
+                activeLayer === 'pda'
+                  ? 'bg-[#242424] text-white shadow-xs'
+                  : 'bg-surface-muted text-secondary-text hover:text-primary-text'
+              }`}
+            >
+              <span>Layer 2: PDA Surge-Ebb Verifier</span>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-mono ${
+                  activeLayer === 'pda'
+                    ? 'bg-[#C5A8F8] text-[#171A18]'
+                    : 'bg-[#EBE0FE] text-[#784FD8]'
+                }`}
+              >
+                Type-2 DPDA
+              </span>
+            </button>
+          </div>
+
+          {activeLayer === 'dfa' && (
+            <button
+              type="button"
+              data-testid="dfa-download-jff"
+              onClick={() =>
+                triggerFileDownload('seasify_tide_dfa.jff', exportDFAToJFLAPXml(), 'application/xml')
+              }
+              className="px-3.5 py-1.5 rounded-full bg-surface-muted hover:bg-[#EAEFEC] border border-border text-xs font-semibold text-primary-text flex items-center gap-1.5 transition"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Export DFA (.jff)</span>
+            </button>
+          )}
+        </div>
+
+        {activeLayer === 'pda' ? (
+          <PdaPanel />
+        ) : (
+          <>
         {/* Top 3 Metric Cards */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           {/* Card 1: Active Rule Set (Charcoal Card, 4 cols) */}
@@ -513,6 +582,8 @@ export const AutomataLabScreen: React.FC = () => {
             </div>
           </div>
         </div>
+          </>
+        )}
       </div>
     </div>
   );
