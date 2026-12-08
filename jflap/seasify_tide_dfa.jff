@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?><!--Created with Seasify Automata Engine for JFLAP 7.1.--><structure>
+	<type>fa</type>
+	<automaton>
+		<!--The list of states.-->
+		<state id="0" name="S0">
+			<x>130.0</x>
+			<y>170.0</y>
+			<label>Normal</label>
+			<initial/>
+		</state>
+		<state id="1" name="S1">
+			<x>320.0</x>
+			<y>120.0</y>
+			<label>Elevated</label>
+		</state>
+		<state id="2" name="S2">
+			<x>510.0</x>
+			<y>170.0</y>
+			<label>Recovery</label>
+			<final/>
+		</state>
+		<!--The list of transitions.-->
+		<transition>
+			<from>0</from>
+			<to>1</to>
+			<read>Rise</read>
+		</transition>
+		<transition>
+			<from>0</from>
+			<to>0</to>
+			<read>Normal</read>
+		</transition>
+		<transition>
+			<from>1</from>
+			<to>1</to>
+			<read>Hold</read>
+		</transition>
+		<transition>
+			<from>1</from>
+			<to>2</to>
+			<read>Fall</read>
+		</transition>
+		<transition>
+			<from>2</from>
+			<to>0</to>
+			<read>Stabilize</read>
+		</transition>
+		<transition>
+			<from>2</from>
+			<to>2</to>
+			<read>Fall</read>
+		</transition>
+	</automaton>
+</structure>

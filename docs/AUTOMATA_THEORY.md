@@ -169,3 +169,22 @@ Seasify incorporates 6 mathematically defined DFAs:
 | `[Normal, Normal, Normal]` | `abnormal_recovery` | **REJECTED** (State $S_0$) | Quiescent baseline, no surge |
 | `[Rise, Fall, Rise]` | `oscillatory` | **ACCEPTED** (State $S_3$) | Dual-cycle standing wave oscillation |
 | `[Hold, Hold, Hold]` | `sustained_elevated` | **ACCEPTED** (State $S_2$) | 3 consecutive samples exceeding positive threshold |
+
+---
+
+## 8. Layer 2: Pushdown Automaton (DPDA) — Surge–Ebb Mass-Balance Verifier
+
+While Layer 1 DFAs classify regular coastal event motifs in $O(1)$ memory, they cannot verify unbounded symmetric surge–ebb balance ($r^n h^* f^n$) due to the Pumping Lemma for Regular Languages. Seasify adds a **4-state, 6-rule Deterministic Pushdown Automaton (DPDA)** $M_{\text{PDA}} = (Q, \Sigma, \Gamma, \delta, q_0, Z, F)$:
+
+- **States:** $Q = \{ q_0 (\text{BASELINE}), q_1 (\text{SURGE\_CLIMB}), q_2 (\text{EBB\_DRAIN}), q_3 (\text{EQUILIBRIUM}) \}$, $F = \{ q_3 \}$.
+- **Input Alphabet:** $\Sigma = \{ r, h, f \}$ (`Rise`, `Hold`, `Fall`).
+- **Stack Alphabet:** $\Gamma = \{ Z, X \}$ ($Z$: bottom-of-stack sentinel; $X$: one surge unit).
+- **Recognized Language:** $L(M_{\text{PDA}}) = \{ r^n h^* f^n \mid n \ge 1 \}$ (Type-2 Context-Free).
+- **Transition Function $\delta$:**
+  1. $\delta(q_0, r, Z) = (q_1, XZ)$ — Surge onset ($n \ge 1$)
+  2. $\delta(q_1, r, X) = (q_1, XX)$ — Push surge unit $X$
+  3. $\delta(q_1, h, X) = (q_1, X)$ — Plateau hold (stack unchanged)
+  4. $\delta(q_1, f, X) = (q_2, \varepsilon)$ — Ebb onset: pop $X$
+  5. $\delta(q_2, f, X) = (q_2, \varepsilon)$ — Continued ebb: pop $X$
+  6. $\delta(q_2, \varepsilon, Z) = (q_3, Z)$ — Bottom sentinel $Z$ exposed: accept at $q_3$
+
