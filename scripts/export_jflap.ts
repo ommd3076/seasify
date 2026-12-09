@@ -28,14 +28,14 @@ fs.writeFileSync(
 );
 
 const dfaInputs = [
-  'Rise Hold Fall',
-  'Rise Hold Hold Fall',
-  'Rise Hold Fall Stabilize',
-  'Normal Rise Hold Fall',
-  'Rise Rise Hold Fall',
-  'Normal Normal Normal',
-  'Rise Hold Hold',
-  'Fall',
+  'rhf',
+  'rhhf',
+  'rhff',
+  'nrhf',
+  'rhfsrhf',
+  'nnn',
+  'rhh',
+  'f',
 ];
 fs.writeFileSync(
   path.join(outDir, 'dfa_test_inputs.txt'),

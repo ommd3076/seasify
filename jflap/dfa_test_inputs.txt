@@ -1,8 +1,8 @@
-Rise Hold Fall
-Rise Hold Hold Fall
-Rise Hold Fall Stabilize
-Normal Rise Hold Fall
-Rise Rise Hold Fall
-Normal Normal Normal
-Rise Hold Hold
-Fall
+rhf
+rhhf
+rhff
+nrhf
+rhfsrhf
+nnn
+rhh
+f

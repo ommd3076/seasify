@@ -11,9 +11,20 @@ function escapeXml(val: string): string {
     .replace(/'/g, '&apos;');
 }
 
+const JFLAP_DFA_SYMBOL_MAP: Record<string, string> = {
+  Rise: 'r',
+  Hold: 'h',
+  Fall: 'f',
+  Stabilize: 's',
+  Normal: 'n',
+  Low: 'l',
+  Gap: 'g',
+  Extreme: 'e',
+};
+
 /**
  * Exports a FormalDFA (defaulting to Layer 1 Elevated Tide Event with Recovery)
- * into valid JFLAP 7.1 Finite Automaton (.jff) XML format.
+ * into valid JFLAP 7.1 Finite Automaton (.jff) XML format using single-char symbols.
  */
 export function exportDFAToJFLAPXml(dfa: FormalDFA = PREDEFINED_PATTERNS[0]): string {
   const stateIndexMap = new Map<string, number>();
@@ -45,11 +56,12 @@ export function exportDFAToJFLAPXml(dfa: FormalDFA = PREDEFINED_PATTERNS[0]): st
     .map((tr) => {
       const fromId = stateIndexMap.get(tr.from) ?? 0;
       const toId = stateIndexMap.get(tr.to) ?? 0;
+      const sym = JFLAP_DFA_SYMBOL_MAP[tr.symbol] ?? tr.symbol;
       return [
         `\t\t<transition>`,
         `\t\t\t<from>${fromId}</from>`,
         `\t\t\t<to>${toId}</to>`,
-        `\t\t\t<read>${escapeXml(tr.symbol)}</read>`,
+        `\t\t\t<read>${escapeXml(sym)}</read>`,
         `\t\t</transition>`,
       ].join('\n');
     })

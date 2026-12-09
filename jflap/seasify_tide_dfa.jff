@@ -23,32 +23,32 @@
 		<transition>
 			<from>0</from>
 			<to>1</to>
-			<read>Rise</read>
+			<read>r</read>
 		</transition>
 		<transition>
 			<from>0</from>
 			<to>0</to>
-			<read>Normal</read>
+			<read>n</read>
 		</transition>
 		<transition>
 			<from>1</from>
 			<to>1</to>
-			<read>Hold</read>
+			<read>h</read>
 		</transition>
 		<transition>
 			<from>1</from>
 			<to>2</to>
-			<read>Fall</read>
+			<read>f</read>
 		</transition>
 		<transition>
 			<from>2</from>
 			<to>0</to>
-			<read>Stabilize</read>
+			<read>s</read>
 		</transition>
 		<transition>
 			<from>2</from>
 			<to>2</to>
-			<read>Fall</read>
+			<read>f</read>
 		</transition>
 	</automaton>
 </structure>
