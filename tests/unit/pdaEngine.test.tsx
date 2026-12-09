@@ -78,9 +78,13 @@ describe('AutomataLabScreen PDA Integration', () => {
       </MemoryRouter>
     );
 
-    // Default DFA content still present
+    // Default DFA content still present with interactive Run & Play controls
     expect(screen.getByText('Active Rule Set')).toBeInTheDocument();
     expect(screen.getByText('Sequence Simulator')).toBeInTheDocument();
+    expect(screen.getByTestId('dfa-run-btn')).toBeInTheDocument();
+    expect(screen.getByTestId('dfa-icon-play-btn')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('dfa-run-btn'));
+    expect(screen.getByTestId('dfa-result-banner')).toHaveTextContent('Pattern matched');
 
     // Switch to Layer 2 PDA
     fireEvent.click(screen.getByTestId('tab-pda-layer'));
@@ -95,5 +99,11 @@ describe('AutomataLabScreen PDA Integration', () => {
     // Open 12-case batch suite tab
     fireEvent.click(screen.getByTestId('pda-batch-tab'));
     expect(screen.getAllByText(/12\/12 PASS/).length).toBeGreaterThan(0);
+
+    // Click the green Play icon button on PDA Sequence Simulator to animate from step 0
+    const iconPlayBtn = screen.getByTestId('pda-icon-play-btn');
+    expect(iconPlayBtn).toBeInTheDocument();
+    fireEvent.click(iconPlayBtn);
+    expect(screen.getByTestId('pda-verdict-badge')).toHaveTextContent('STEPPING');
   });
 });

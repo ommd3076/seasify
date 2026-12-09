@@ -1,10 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Layers,
   Activity,
   ShieldCheck,
   Table as TableIcon,
   Play,
+  Pause,
+  SkipForward,
+  RotateCcw,
   Plus,
   Download,
 } from 'lucide-react';
@@ -18,6 +21,13 @@ import {
 } from 'recharts';
 import PdaPanel from '@/components/automata/PdaPanel';
 import { exportDFAToJFLAPXml, triggerFileDownload } from '@/engine/automata/jflapExporter';
+import { PREDEFINED_PATTERNS } from '@/engine/automata/predefinedRules';
+
+const DFA_STATE_LABELS: Record<string, string> = {
+  S0: 'Normal',
+  S1: 'Elevated',
+  S2: 'Recovery',
+};
 
 export const AutomataLabScreen: React.FC = () => {
   const [activeLayer, setActiveLayer] = useState<'dfa' | 'pda'>('dfa');
@@ -27,13 +37,103 @@ export const AutomataLabScreen: React.FC = () => {
     'Hold',
     'Fall',
   ]);
+  const [dfaVisibleSteps, setDfaVisibleSteps] = useState<number | null>(null);
+  const [isDfaPlaying, setIsDfaPlaying] = useState<boolean>(false);
+
+  const dfaModel = PREDEFINED_PATTERNS[0];
+
+  const dfaSim = useMemo(() => {
+    let state = dfaModel.startState;
+    const statesVisited: string[] = [state];
+    const labelPath: string[] = [];
+    let haltedError: string | null = null;
+
+    for (const tok of selectedTokens) {
+      const tr = dfaModel.transitions.find(
+        (t) => t.from === state && t.symbol.toLowerCase() === tok.trim().toLowerCase()
+      );
+      if (!tr) {
+        haltedError = `No transition from ${state} (${DFA_STATE_LABELS[state] ?? state}) on "${tok}".`;
+        break;
+      }
+      state = tr.to;
+      statesVisited.push(state);
+      labelPath.push(DFA_STATE_LABELS[state] ?? state);
+    }
+
+    const totalSteps = statesVisited.length - 1;
+    const matched =
+      haltedError === null &&
+      selectedTokens.length > 0 &&
+      dfaModel.acceptingStates.includes(state);
+
+    return {
+      totalSteps,
+      statesVisited,
+      labelPath,
+      finalState: state,
+      matched,
+      haltedError,
+    };
+  }, [dfaModel, selectedTokens]);
+
+  const activeDfaStep =
+    dfaVisibleSteps === null
+      ? dfaSim.totalSteps
+      : Math.min(dfaVisibleSteps, dfaSim.totalSteps);
+  const activeDfaState = dfaSim.statesVisited[activeDfaStep] ?? dfaModel.startState;
+  const isDfaAtEnd = activeDfaStep >= dfaSim.totalSteps;
+
+  useEffect(() => {
+    if (!isDfaPlaying) return;
+    if (activeDfaStep >= dfaSim.totalSteps) {
+      setIsDfaPlaying(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setDfaVisibleSteps((prev) => Math.min((prev ?? 0) + 1, dfaSim.totalSteps));
+    }, 550);
+    return () => window.clearTimeout(timer);
+  }, [isDfaPlaying, activeDfaStep, dfaSim.totalSteps]);
 
   const removeToken = (index: number) => {
+    setIsDfaPlaying(false);
+    setDfaVisibleSteps(null);
     setSelectedTokens((prev) => prev.filter((_, i) => i !== index));
   };
 
   const addToken = (token: string) => {
+    setIsDfaPlaying(false);
+    setDfaVisibleSteps(null);
     setSelectedTokens((prev) => [...prev, token]);
+  };
+
+  const handleDfaTogglePlay = () => {
+    if (isDfaPlaying) {
+      setIsDfaPlaying(false);
+      return;
+    }
+    if (activeDfaStep >= dfaSim.totalSteps) {
+      setDfaVisibleSteps(0);
+    }
+    setIsDfaPlaying(true);
+  };
+
+  const handleDfaStep = () => {
+    setIsDfaPlaying(false);
+    setDfaVisibleSteps((prev) =>
+      prev === null ? (dfaSim.totalSteps > 0 ? 1 : 0) : Math.min(prev + 1, dfaSim.totalSteps)
+    );
+  };
+
+  const handleDfaRun = () => {
+    setIsDfaPlaying(false);
+    setDfaVisibleSteps(null);
+  };
+
+  const handleDfaReset = () => {
+    setIsDfaPlaying(false);
+    setDfaVisibleSteps(0);
   };
 
   const traceGraphData = [
@@ -277,7 +377,10 @@ export const AutomataLabScreen: React.FC = () => {
                 <polygon points="60,86 68,90 60,94" fill="#171A18" />
 
                 {/* State S0 (Normal, Mint circle) */}
-                <circle cx="110" cy="90" r="38" fill="#DCFADC" stroke="#68DD79" strokeWidth="2.5" />
+                {activeDfaState === 'S0' && (
+                  <circle cx="110" cy="90" r="44" fill="none" stroke="#359D45" strokeWidth="3" className="animate-pulse" />
+                )}
+                <circle cx="110" cy="90" r="38" fill="#DCFADC" stroke={activeDfaState === 'S0' ? '#156024' : '#68DD79'} strokeWidth={activeDfaState === 'S0' ? 3 : 2.5} />
                 <path d="M100 80c2-2 4-2 6 0s4 2 6 0 4-2 6 0" stroke="#227C34" strokeWidth="2" fill="none" />
                 <text x="110" y="98" textAnchor="middle" fontSize="13" fontWeight="bold" fill="#171A18">
                   Normal
@@ -313,7 +416,10 @@ export const AutomataLabScreen: React.FC = () => {
                 </text>
 
                 {/* State S1 (Elevated 2, Lavender circle) */}
-                <circle cx="450" cy="90" r="38" fill="#EBE0FE" stroke="#C5A8F8" strokeWidth="2.5" />
+                {activeDfaState === 'S1' && (
+                  <circle cx="450" cy="90" r="44" fill="none" stroke="#784FD8" strokeWidth="3" className="animate-pulse" />
+                )}
+                <circle cx="450" cy="90" r="38" fill="#EBE0FE" stroke={activeDfaState === 'S1' ? '#784FD8' : '#C5A8F8'} strokeWidth={activeDfaState === 'S1' ? 3 : 2.5} />
                 <path d="M445 80l10 -6m0 0h-6m6 0v6" stroke="#784FD8" strokeWidth="2" fill="none" strokeLinecap="round" />
                 <text x="450" y="98" textAnchor="middle" fontSize="13" fontWeight="bold" fill="#171A18">
                   Elevated
@@ -331,7 +437,10 @@ export const AutomataLabScreen: React.FC = () => {
                 </text>
 
                 {/* State S2 (Recovery, Mint accepting double-ring circle) */}
-                <circle cx="600" cy="90" r="38" fill="#DCFADC" stroke="#68DD79" strokeWidth="2.5" />
+                {activeDfaState === 'S2' && (
+                  <circle cx="600" cy="90" r="44" fill="none" stroke="#359D45" strokeWidth="3" className="animate-pulse" />
+                )}
+                <circle cx="600" cy="90" r="38" fill="#DCFADC" stroke={activeDfaState === 'S2' ? '#156024' : '#68DD79'} strokeWidth={activeDfaState === 'S2' ? 3 : 2.5} />
                 <circle cx="600" cy="90" r="33" fill="none" stroke="#68DD79" strokeWidth="1.5" />
                 <path d="M590 80c2-2 4-2 6 0s4 2 6 0 4-2 6 0" stroke="#227C34" strokeWidth="2" fill="none" />
                 <text x="600" y="98" textAnchor="middle" fontSize="13" fontWeight="bold" fill="#171A18">
@@ -503,81 +612,186 @@ export const AutomataLabScreen: React.FC = () => {
           </div>
 
           {/* Sequence Simulator (5 cols) */}
-          <div className="lg:col-span-5 bg-surface rounded-[28px] border border-border shadow-panel p-6 sm:p-7 flex flex-col justify-between">
+          <div className="lg:col-span-5 bg-surface rounded-[28px] border border-border shadow-panel p-6 sm:p-7 flex flex-col justify-between gap-4">
             <div>
-              <div className="flex items-center gap-3 mb-4">
-                <div className="w-10 h-10 rounded-2xl bg-[#DCFADC] text-[#227C34] flex items-center justify-center shrink-0">
-                  <Play className="w-5 h-5 fill-current" />
+              <div className="flex items-center justify-between gap-3 mb-4">
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    data-testid="dfa-icon-play-btn"
+                    onClick={handleDfaTogglePlay}
+                    disabled={dfaSim.totalSteps === 0}
+                    title={isDfaPlaying ? 'Pause DFA animation' : 'Animate DFA sequence'}
+                    aria-label={isDfaPlaying ? 'Pause DFA animation' : 'Animate DFA sequence'}
+                    className="w-10 h-10 rounded-2xl bg-[#DCFADC] hover:bg-[#A5F5A6] text-[#227C34] flex items-center justify-center shrink-0 transition active:scale-95 cursor-pointer disabled:opacity-40"
+                  >
+                    {isDfaPlaying ? (
+                      <Pause className="w-5 h-5 fill-current" />
+                    ) : (
+                      <Play className="w-5 h-5 fill-current" />
+                    )}
+                  </button>
+                  <div>
+                    <h3 className="text-lg font-bold text-primary-text leading-tight">
+                      Sequence Simulator
+                    </h3>
+                    <p className="text-xs text-secondary-text mt-0.5">
+                      Test event sequences against active rules
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <h3 className="text-lg font-bold text-primary-text leading-tight">
-                    Sequence Simulator
-                  </h3>
-                  <p className="text-xs text-secondary-text mt-0.5">
-                    Test event sequences against active rules
-                  </p>
-                </div>
+
+                <span className="font-mono text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-surface-muted border border-border text-primary-text">
+                  {activeDfaState} ({DFA_STATE_LABELS[activeDfaState]})
+                </span>
               </div>
 
               {/* Input Events Token Builder */}
-              <div className="mb-4">
-                <div className="flex items-center gap-1.5 text-xs text-secondary-text mb-2">
-                  <span className="font-bold text-primary-text">Input Events</span>
-                  <span>ⓘ</span>
+              <div className="mb-3">
+                <div className="flex items-center justify-between text-xs text-secondary-text mb-2">
+                  <span className="font-bold text-primary-text">Input Events ({selectedTokens.length})</span>
+                  {selectedTokens.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsDfaPlaying(false);
+                        setDfaVisibleSteps(null);
+                        setSelectedTokens([]);
+                      }}
+                      className="text-[11px] font-semibold text-red-600 hover:underline"
+                    >
+                      Clear
+                    </button>
+                  )}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 p-2 rounded-20 bg-surface-muted/70 border border-border">
-                  {selectedTokens.map((t, idx) => (
-                    <span
-                      key={idx}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${
-                        t === 'Rise' || t === 'Fall'
-                          ? 'bg-[#DCFADC] text-[#156024]'
-                          : 'bg-[#EBE0FE] text-[#784FD8]'
-                      }`}
-                    >
-                      <span>{t}</span>
-                      <button
-                        onClick={() => removeToken(idx)}
-                        className="text-[10px] hover:text-black font-bold ml-0.5"
-                      >
-                        ✕
-                      </button>
+                <div className="flex flex-wrap items-center gap-2 p-2.5 rounded-2xl bg-surface-muted/70 border border-border">
+                  {selectedTokens.length === 0 ? (
+                    <span className="text-xs text-secondary-text italic px-2 py-1">
+                      Click a token pill below to build a sequence
                     </span>
-                  ))}
+                  ) : (
+                    selectedTokens.map((t, idx) => (
+                      <span
+                        key={idx}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold transition ${
+                          idx === activeDfaStep - 1 ? 'ring-2 ring-[#171A18]' : ''
+                        } ${
+                          t === 'Rise' || t === 'Fall'
+                            ? 'bg-[#DCFADC] text-[#156024]'
+                            : 'bg-[#EBE0FE] text-[#784FD8]'
+                        }`}
+                      >
+                        <span>{t}</span>
+                        <button
+                          type="button"
+                          onClick={() => removeToken(idx)}
+                          className="text-[10px] hover:text-black font-bold ml-0.5"
+                        >
+                          ✕
+                        </button>
+                      </span>
+                    ))
+                  )}
+                </div>
+              </div>
 
-                  {/* Add Event Token Dropdown Button */}
+              {/* Quick Token Palette */}
+              <div className="flex flex-wrap items-center gap-1.5 mb-3">
+                {(['Rise', 'Hold', 'Fall', 'Stabilize', 'Normal'] as const).map((tok) => (
                   <button
-                    onClick={() => {
-                      const next = prompt('Add token (Rise, Hold, Fall, Stabilize):', 'Hold');
-                      if (next) addToken(next);
-                    }}
-                    className="px-3 py-1 rounded-full border border-dashed border-border bg-white text-xs font-bold text-primary-text hover:bg-surface-muted transition flex items-center gap-1"
+                    key={tok}
+                    type="button"
+                    onClick={() => addToken(tok)}
+                    className="px-2.5 py-1 rounded-full border border-border bg-white text-[11px] font-bold text-primary-text hover:bg-surface-muted transition flex items-center gap-1"
                   >
                     <Plus className="w-3 h-3" />
-                    <span>Add</span>
+                    <span>{tok}</span>
                   </button>
-                </div>
+                ))}
+              </div>
+
+              {/* DFA Run / Step / Reset Controls */}
+              <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  data-testid="dfa-run-btn"
+                  onClick={handleDfaRun}
+                  disabled={selectedTokens.length === 0}
+                  className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#359D45] text-white hover:bg-[#2e873b] text-xs font-semibold transition disabled:opacity-40"
+                >
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                  <span>Run</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDfaStep}
+                  disabled={activeDfaStep >= dfaSim.totalSteps}
+                  className="flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#242424] text-white hover:bg-black text-xs font-semibold transition disabled:opacity-40"
+                >
+                  <SkipForward className="w-3.5 h-3.5" />
+                  <span>Step ({activeDfaStep}/{dfaSim.totalSteps})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDfaReset}
+                  className="flex items-center gap-1 px-3 py-1.5 rounded-full bg-surface-muted hover:bg-border text-primary-text text-xs font-medium transition"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Reset</span>
+                </button>
               </div>
             </div>
 
             {/* Result Box */}
-            <div className="p-4 rounded-[22px] bg-[#DCFADC] border border-[#A5F5A6] text-[#156024]">
+            <div
+              data-testid="dfa-result-banner"
+              className={`p-4 rounded-[22px] border ${
+                !isDfaAtEnd
+                  ? 'bg-[#EBE0FE]/60 border-[#C5A8F8] text-[#171A18]'
+                  : dfaSim.matched
+                  ? 'bg-[#DCFADC] border-[#A5F5A6] text-[#156024]'
+                  : 'bg-amber-50 border-amber-200 text-amber-950'
+              }`}
+            >
               <div className="flex items-center justify-between mb-1">
                 <div className="flex items-center gap-2 font-bold text-sm text-[#171A18]">
-                  <span className="w-4 h-4 rounded-full bg-[#359D45] text-white flex items-center justify-center text-[10px]">
-                    ✔
+                  <span
+                    className={`w-4 h-4 rounded-full text-white flex items-center justify-center text-[10px] ${
+                      !isDfaAtEnd
+                        ? 'bg-[#784FD8]'
+                        : dfaSim.matched
+                        ? 'bg-[#359D45]'
+                        : 'bg-amber-600'
+                    }`}
+                  >
+                    {!isDfaAtEnd ? '•' : dfaSim.matched ? '✔' : '✕'}
                   </span>
-                  <span>Pattern matched</span>
+                  <span>
+                    {!isDfaAtEnd
+                      ? `Stepping DFA (${activeDfaStep}/${dfaSim.totalSteps})`
+                      : dfaSim.matched
+                      ? 'Pattern matched'
+                      : 'Pattern not matched'}
+                  </span>
                 </div>
 
                 <span className="px-2.5 py-0.5 rounded-full bg-white text-[11px] font-bold text-[#171A18] shadow-xs">
-                  Confidence 0.94
+                  {!isDfaAtEnd
+                    ? `State ${activeDfaState}`
+                    : dfaSim.matched
+                    ? 'Confidence 0.94'
+                    : `Ended: ${dfaSim.finalState}`}
                 </span>
               </div>
 
-              <div className="text-xs text-[#227C34] font-medium mt-1">
-                Normal → Elevated → Elevated → Recovery
+              <div className="text-xs font-medium mt-1">
+                {dfaSim.haltedError && isDfaAtEnd
+                  ? dfaSim.haltedError
+                  : dfaSim.statesVisited
+                      .slice(1, activeDfaStep + 1)
+                      .map((st) => DFA_STATE_LABELS[st] ?? st)
+                      .join(' → ') || 'Ready at Normal (S₀)'}
               </div>
             </div>
           </div>

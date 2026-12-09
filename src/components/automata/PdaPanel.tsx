@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Layers,
   Play,
+  Pause,
   SkipForward,
   RotateCcw,
   Trash2,
@@ -17,7 +18,6 @@ import {
   PDA_FORMAL_SPEC,
   PDA_STATES,
   PDA_TRANSITIONS,
-  PDA_TOKEN_ALIAS,
   PDAToken,
   PDASimulationResult,
   runPDABatchSuite,
@@ -29,20 +29,20 @@ import {
   triggerFileDownload,
 } from '@/engine/automata/jflapExporter';
 
-const PDA_PRESETS: Array<{ label: string; input: string; tag: string }> = [
-  { label: 'Balanced Surge (rrhhff)', input: 'rrhhff', tag: 'ACCEPT' },
-  { label: 'Minimal Pulse (rf)', input: 'rf', tag: 'ACCEPT' },
-  { label: 'Plateau Pulse (rhf)', input: 'rhf', tag: 'ACCEPT' },
-  { label: 'Under-Drained (rrrhhhf)', input: 'rrrhhhf', tag: 'REJECT' },
-  { label: 'Over-Drainage (rff)', input: 'rff', tag: 'REJECT' },
-  { label: 'Re-Surge (rfrf)', input: 'rfrf', tag: 'REJECT' },
+const PDA_PRESETS: Array<{ label: string; input: string }> = [
+  { label: 'Balanced (rrhhff)', input: 'rrhhff' },
+  { label: 'Minimal (rf)', input: 'rf' },
+  { label: 'Plateau (rhf)', input: 'rhf' },
+  { label: 'Under-Drained (rrrhhhf)', input: 'rrrhhhf' },
+  { label: 'Over-Drain (rff)', input: 'rff' },
+  { label: 'Re-Surge (rfrf)', input: 'rfrf' },
 ];
 
 export const PdaPanel: React.FC = () => {
   const [inputText, setInputText] = useState<string>('rrhhff');
   const [visibleStepCount, setVisibleStepCount] = useState<number | null>(null);
+  const [isAutoPlaying, setIsAutoPlaying] = useState<boolean>(false);
   const [bottomTab, setBottomTab] = useState<'trace' | 'batch'>('trace');
-  const [batchRan, setBatchRan] = useState<boolean>(true);
 
   const fullResult: PDASimulationResult = useMemo(
     () => simulatePDA(inputText),
@@ -61,22 +61,40 @@ export const PdaPanel: React.FC = () => {
   const lastStep = shownSteps.length > 0 ? shownSteps[shownSteps.length - 1] : null;
   const isAtEnd = activeStepCount >= fullResult.steps.length;
 
+  useEffect(() => {
+    if (!isAutoPlaying) return;
+    if (activeStepCount >= fullResult.steps.length) {
+      setIsAutoPlaying(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setVisibleStepCount((prev) => {
+        const cur = prev === null ? 0 : prev;
+        return Math.min(cur + 1, fullResult.steps.length);
+      });
+    }, 550);
+    return () => window.clearTimeout(timer);
+  }, [isAutoPlaying, activeStepCount, fullResult.steps.length]);
+
   const currentState = lastStep ? lastStep.toState : 'q0';
   const currentStack = lastStep ? lastStep.stackAfter : ['Z'];
   const currentXCount = currentStack.filter((s) => s === 'X').length;
   const activeRuleId = lastStep?.ruleId ?? null;
 
   const handleLoadInput = (val: string) => {
+    setIsAutoPlaying(false);
     setInputText(val);
     setVisibleStepCount(null);
   };
 
   const handleAppendToken = (tok: PDAToken) => {
+    setIsAutoPlaying(false);
     setInputText((prev) => prev.trim() + tok);
     setVisibleStepCount(null);
   };
 
   const handleRemoveLastToken = () => {
+    setIsAutoPlaying(false);
     setInputText((prev) => {
       const clean = prev.trim();
       return clean.length > 0 ? clean.slice(0, -1) : '';
@@ -85,6 +103,7 @@ export const PdaPanel: React.FC = () => {
   };
 
   const handleStep = () => {
+    setIsAutoPlaying(false);
     if (visibleStepCount === null) {
       setVisibleStepCount(fullResult.steps.length > 0 ? 1 : 0);
     } else if (visibleStepCount < fullResult.steps.length) {
@@ -92,15 +111,29 @@ export const PdaPanel: React.FC = () => {
     }
   };
 
+  const handleToggleAutoPlay = () => {
+    if (isAutoPlaying) {
+      setIsAutoPlaying(false);
+      return;
+    }
+    if (activeStepCount >= fullResult.steps.length) {
+      setVisibleStepCount(0);
+    }
+    setIsAutoPlaying(true);
+  };
+
   const handleRunFull = () => {
+    setIsAutoPlaying(false);
     setVisibleStepCount(null);
   };
 
   const handleReset = () => {
+    setIsAutoPlaying(false);
     setVisibleStepCount(0);
   };
 
   const handleClear = () => {
+    setIsAutoPlaying(false);
     setInputText('');
     setVisibleStepCount(null);
   };
@@ -122,7 +155,6 @@ export const PdaPanel: React.FC = () => {
     triggerFileDownload('seasify_pda_verification.csv', [header, ...rows].join('\n'), 'text/csv');
   };
 
-  // Node positions for the 4-state DPDA SVG diagram
   const nodePositions: Record<string, { x: number; y: number }> = {
     q0: { x: 95, y: 145 },
     q1: { x: 265, y: 145 },
@@ -131,14 +163,14 @@ export const PdaPanel: React.FC = () => {
   };
 
   return (
-    <div data-testid="pda-panel" className="space-y-6">
-      {/* Top 3 Metric Cards */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+    <div data-testid="pda-panel" className="space-y-5">
+      {/* Top 3 Compact Metric Cards */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Card 1: Charcoal PDA Model Card (4 cols) */}
-        <div className="lg:col-span-4 bg-[#242424] text-white rounded-[28px] p-6 border border-[#383838] shadow-panel flex flex-col justify-between min-h-[170px]">
+        <div className="lg:col-span-4 bg-[#242424] text-white rounded-[24px] p-5 border border-[#383838] shadow-panel flex flex-col justify-between min-h-[126px]">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <h3 className="text-xl font-bold text-white leading-tight">
+              <h3 className="text-lg font-bold text-white leading-tight">
                 Pushdown Automaton
               </h3>
               <p className="text-xs text-[#9CA3AF] mt-0.5">
@@ -150,22 +182,22 @@ export const PdaPanel: React.FC = () => {
               type="button"
               onClick={handleDownloadJff}
               data-testid="pda-download-jff"
-              className="px-3 py-1.5 rounded-full bg-[#333333] hover:bg-[#444444] border border-[#444444] text-xs font-semibold text-[#A5F5A6] flex items-center gap-1.5 transition shrink-0"
+              className="px-3 py-1 rounded-full bg-[#333333] hover:bg-[#444444] border border-[#444444] text-xs font-semibold text-[#A5F5A6] flex items-center gap-1.5 transition shrink-0"
             >
               <Download className="w-3.5 h-3.5" />
               <span>.jff</span>
             </button>
           </div>
 
-          <div className="flex items-center gap-3 pt-3">
-            <div className="w-10 h-10 rounded-2xl bg-[#333333] text-[#A5F5A6] flex items-center justify-center shrink-0">
-              <Layers className="w-5 h-5" />
+          <div className="flex items-center gap-3 pt-2">
+            <div className="w-9 h-9 rounded-2xl bg-[#333333] text-[#A5F5A6] flex items-center justify-center shrink-0">
+              <Layers className="w-4 h-4" />
             </div>
             <div>
-              <div className="text-sm font-bold text-white font-mono">
+              <div className="text-xs font-bold text-white font-mono">
                 {PDA_FORMAL_SPEC.statesCount} states • {PDA_FORMAL_SPEC.transitionsCount} rules • Γ = &#123;Z, X&#125;
               </div>
-              <div className="text-xs text-[#9CA3AF] mt-0.5 font-mono">
+              <div className="text-[11px] text-[#9CA3AF] mt-0.5 font-mono">
                 L = &#123; rⁿ h* fⁿ | n ≥ 1 &#125; (Type-2 DPDA)
               </div>
             </div>
@@ -173,34 +205,34 @@ export const PdaPanel: React.FC = () => {
         </div>
 
         {/* Card 2: Live Stack Memory (4 cols) */}
-        <div className="lg:col-span-4 bg-surface rounded-[28px] p-6 border border-border shadow-panel flex flex-col justify-between min-h-[170px]">
+        <div className="lg:col-span-4 bg-surface rounded-[24px] p-5 border border-border shadow-panel flex flex-col justify-between min-h-[126px]">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-[#242424] text-white flex items-center justify-center shrink-0">
-                <Database className="w-5 h-5 text-[#A5F5A6]" />
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-2xl bg-[#242424] text-white flex items-center justify-center shrink-0">
+                <Database className="w-4 h-4 text-[#A5F5A6]" />
               </div>
               <div>
-                <h3 className="text-base font-bold text-primary-text leading-tight">
+                <h3 className="text-sm font-bold text-primary-text leading-tight">
                   Live Stack Memory
                 </h3>
-                <p className="text-xs text-secondary-text mt-0.5">
+                <p className="text-[11px] text-secondary-text">
                   LIFO surge depth accumulator
                 </p>
               </div>
             </div>
 
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#EBE0FE] text-[#784FD8]">
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#EBE0FE] text-[#784FD8]">
               Peak: {fullResult.maxSurgeDepth}X
             </span>
           </div>
 
           <div className="flex items-end justify-between pt-2 gap-3">
             <div>
-              <div className="text-3xl font-black font-sans text-primary-text tracking-tight">
-                {currentXCount} <span className="text-base font-bold text-secondary-text">X</span>
+              <div className="text-2xl font-black font-sans text-primary-text tracking-tight">
+                {currentXCount} <span className="text-sm font-bold text-secondary-text">X</span>
               </div>
-              <div className="text-[11px] text-secondary-text mt-0.5">
-                Stack height: {currentStack.length} ({currentStack.join(' · ')})
+              <div className="text-[11px] text-secondary-text">
+                Stack: {currentStack.join(' · ')}
               </div>
             </div>
 
@@ -222,11 +254,11 @@ export const PdaPanel: React.FC = () => {
         </div>
 
         {/* Card 3: Mass-Balance Verdict (4 cols) */}
-        <div className="lg:col-span-4 bg-surface rounded-[28px] p-6 border border-border shadow-panel flex flex-col justify-between min-h-[170px]">
+        <div className="lg:col-span-4 bg-surface rounded-[24px] p-5 border border-border shadow-panel flex flex-col justify-between min-h-[126px]">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2.5">
               <div
-                className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
+                className={`w-9 h-9 rounded-2xl flex items-center justify-center shrink-0 ${
                   !isAtEnd
                     ? 'bg-[#EBE0FE] text-[#784FD8]'
                     : fullResult.accepted
@@ -235,18 +267,18 @@ export const PdaPanel: React.FC = () => {
                 }`}
               >
                 {!isAtEnd ? (
-                  <Activity className="w-5 h-5" />
+                  <Activity className="w-4 h-4" />
                 ) : fullResult.accepted ? (
-                  <CheckCircle2 className="w-5 h-5" />
+                  <CheckCircle2 className="w-4 h-4" />
                 ) : (
-                  <XCircle className="w-5 h-5" />
+                  <XCircle className="w-4 h-4" />
                 )}
               </div>
               <div>
-                <h3 className="text-base font-bold text-primary-text leading-tight">
+                <h3 className="text-sm font-bold text-primary-text leading-tight">
                   Mass-Balance Verdict
                 </h3>
-                <p className="text-xs text-secondary-text mt-0.5">
+                <p className="text-[11px] text-secondary-text">
                   State {currentState} • Step {activeStepCount}/{fullResult.steps.length}
                 </p>
               </div>
@@ -254,7 +286,7 @@ export const PdaPanel: React.FC = () => {
 
             <span
               data-testid="pda-verdict-badge"
-              className={`px-3 py-1 rounded-full text-xs font-bold ${
+              className={`px-3 py-0.5 rounded-full text-xs font-bold ${
                 !isAtEnd
                   ? 'bg-[#EBE0FE] text-[#784FD8]'
                   : fullResult.accepted
@@ -267,60 +299,60 @@ export const PdaPanel: React.FC = () => {
           </div>
 
           <div className="grid grid-cols-3 gap-2 pt-2 text-center">
-            <div className="p-2 rounded-2xl bg-[#DCFADC]/60 border border-[#A5F5A6]/60">
-              <div className="text-[10px] font-semibold text-[#156024]">Rise (r)</div>
-              <div className="text-base font-black text-[#171A18]">{fullResult.riseCount}</div>
+            <div className="py-1 px-2 rounded-xl bg-[#DCFADC]/60 border border-[#A5F5A6]/60">
+              <span className="text-[10px] font-semibold text-[#156024] mr-1">Rise:</span>
+              <span className="text-sm font-black text-[#171A18]">{fullResult.riseCount}</span>
             </div>
-            <div className="p-2 rounded-2xl bg-[#EBE0FE]/60 border border-[#C5A8F8]/60">
-              <div className="text-[10px] font-semibold text-[#784FD8]">Hold (h)</div>
-              <div className="text-base font-black text-[#171A18]">{fullResult.holdCount}</div>
+            <div className="py-1 px-2 rounded-xl bg-[#EBE0FE]/60 border border-[#C5A8F8]/60">
+              <span className="text-[10px] font-semibold text-[#784FD8] mr-1">Hold:</span>
+              <span className="text-sm font-black text-[#171A18]">{fullResult.holdCount}</span>
             </div>
-            <div className="p-2 rounded-2xl bg-amber-50 border border-amber-200">
-              <div className="text-[10px] font-semibold text-amber-800">Fall (f)</div>
-              <div className="text-base font-black text-[#171A18]">{fullResult.fallCount}</div>
+            <div className="py-1 px-2 rounded-xl bg-amber-50 border border-amber-200">
+              <span className="text-[10px] font-semibold text-amber-800 mr-1">Fall:</span>
+              <span className="text-sm font-black text-[#171A18]">{fullResult.fallCount}</span>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Middle Row: PDA State Diagram + Stack Tower (8 cols) and Transition Table (4 cols) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left: PDA State Diagram + Visual Stack Tower (8 cols) */}
-        <div className="lg:col-span-8 bg-surface rounded-[28px] border border-border shadow-panel p-6 sm:p-7 flex flex-col justify-between">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-[#EBE0FE] text-[#784FD8] flex items-center justify-center shrink-0">
-                <Layers className="w-5 h-5" />
+      {/* Primary Interactive Workbench: Live Diagram + Stack Tower (7 cols) & Simulator Controls Right Next to It (5 cols) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        {/* Left: Live DPDA State Diagram & Stack Tower (7 cols) */}
+        <div className="lg:col-span-7 bg-surface rounded-[28px] border border-border shadow-panel p-5 sm:p-6 flex flex-col justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-2xl bg-[#EBE0FE] text-[#784FD8] flex items-center justify-center shrink-0">
+                <Layers className="w-4 h-4" />
               </div>
               <div>
-                <h3 className="text-lg font-bold text-primary-text leading-tight">
+                <h3 className="text-base font-bold text-primary-text leading-tight">
                   DPDA State & Stack Diagram
                 </h3>
-                <p className="text-xs text-secondary-text mt-0.5">
-                  Deterministic Pushdown Automaton enforcing surge (push X) = ebb (pop X)
+                <p className="text-[11px] text-secondary-text">
+                  Watch active state & LIFO stack update live as you step or play
                 </p>
               </div>
             </div>
 
             <div className="flex items-center gap-3 text-[11px] text-secondary-text">
-              <span className="flex items-center gap-1.5">
+              <span className="flex items-center gap-1">
                 <span className="w-2.5 h-2.5 rounded-full bg-[#A5F5A6] border border-[#359D45] inline-block" />
-                Active State
+                Active
               </span>
-              <span className="flex items-center gap-1.5">
+              <span className="flex items-center gap-1">
                 <span className="w-3 h-3 rounded-full border-2 border-[#171A18] inline-block" />
-                Accepting (q₃)
+                Accept (q₃)
               </span>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center flex-1">
             {/* SVG State Machine (9 cols inside) */}
             <div className="md:col-span-9 flex items-center justify-center">
               <svg
                 data-testid="pda-state-svg"
-                viewBox="0 0 680 230"
-                className="w-full h-auto max-h-[250px] overflow-visible"
+                viewBox="0 0 680 225"
+                className="w-full h-auto max-h-[230px] overflow-visible"
               >
                 <defs>
                   <marker
@@ -393,7 +425,7 @@ export const PdaPanel: React.FC = () => {
                   r, Z / XZ
                 </text>
 
-                {/* T2: q1 self-loop (r, X / XX) - top-left arc */}
+                {/* T2: q1 self-loop (r, X / XX) */}
                 <path
                   d="M 244 115 C 218 48, 268 48, 264 108"
                   fill="none"
@@ -422,7 +454,7 @@ export const PdaPanel: React.FC = () => {
                   r, X / XX
                 </text>
 
-                {/* T3: q1 self-loop (h, X / X) - top-right arc */}
+                {/* T3: q1 self-loop (h, X / X) */}
                 <path
                   d="M 268 108 C 276 48, 326 48, 290 115"
                   fill="none"
@@ -597,20 +629,20 @@ export const PdaPanel: React.FC = () => {
             </div>
 
             {/* Visual LIFO Stack Tower (3 cols inside) */}
-            <div className="md:col-span-3 bg-surface-card rounded-2xl border border-border p-3.5 flex flex-col justify-between min-h-[210px]">
-              <div className="flex items-center justify-between text-[11px] font-bold text-primary-text mb-2">
+            <div className="md:col-span-3 bg-surface-card rounded-2xl border border-border p-3 flex flex-col justify-between min-h-[205px]">
+              <div className="flex items-center justify-between text-[11px] font-bold text-primary-text mb-1.5">
                 <span>LIFO Stack</span>
                 <span className="font-mono text-[#784FD8]">TOP ↓</span>
               </div>
 
               <div
                 data-testid="pda-stack-tower"
-                className="flex-1 flex flex-col justify-end gap-1.5 py-1"
+                className="flex-1 flex flex-col justify-end gap-1 py-1"
               >
                 {currentStack.map((sym, idx) => (
                   <div
                     key={`${sym}-${idx}`}
-                    className={`w-full py-1.5 px-2 rounded-xl text-center font-mono text-xs font-bold border transition-all ${
+                    className={`w-full py-1 px-2 rounded-xl text-center font-mono text-[11px] font-bold border transition-all ${
                       sym === 'Z'
                         ? 'bg-[#242424] text-white border-[#242424]'
                         : idx === 0
@@ -625,29 +657,205 @@ export const PdaPanel: React.FC = () => {
             </div>
           </div>
 
-          <div className="mt-3 pt-3 border-t border-border flex flex-wrap items-center justify-between gap-2 text-xs text-secondary-text">
+          <div className="mt-2.5 pt-2.5 border-t border-border flex flex-wrap items-center justify-between gap-2 text-[11px] text-secondary-text">
             <div>
               <span className="font-bold text-primary-text">7-Tuple: </span>
               <span className="font-mono">{PDA_FORMAL_SPEC.tupleSummary}</span>
             </div>
-            <span className="text-[11px]">
-              Regular DFAs fail here via Pumping Lemma (cannot count unbounded rⁿ = fⁿ)
-            </span>
+            <span>Non-regular via Pumping Lemma</span>
           </div>
         </div>
 
-        {/* Right: Formal PDA Transition Table (4 cols) */}
-        <div className="lg:col-span-4 bg-surface rounded-[28px] border border-border shadow-panel p-6 sm:p-7 flex flex-col justify-between">
+        {/* Right: PDA Sequence Simulator Controls Right Beside Diagram (5 cols) */}
+        <div className="lg:col-span-5 bg-surface rounded-[28px] border border-border shadow-panel p-5 sm:p-6 flex flex-col justify-between gap-3">
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleToggleAutoPlay}
+                  disabled={fullResult.steps.length === 0}
+                  data-testid="pda-icon-play-btn"
+                  title={isAutoPlaying ? 'Pause simulation' : 'Animate simulation'}
+                  aria-label={isAutoPlaying ? 'Pause simulation' : 'Animate simulation'}
+                  className="w-9 h-9 rounded-2xl bg-[#DCFADC] hover:bg-[#A5F5A6] text-[#227C34] flex items-center justify-center shrink-0 transition active:scale-95 cursor-pointer disabled:opacity-40"
+                >
+                  {isAutoPlaying ? (
+                    <Pause className="w-4 h-4 fill-current" />
+                  ) : (
+                    <Play className="w-4 h-4 fill-current" />
+                  )}
+                </button>
+                <div>
+                  <h3 className="text-base font-bold text-primary-text leading-tight">
+                    PDA Sequence Simulator
+                  </h3>
+                  <p className="text-[11px] text-secondary-text">
+                    Pick a preset or type r / h / f and step live
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Presets */}
+            <div className="flex flex-wrap gap-1.5">
+              {PDA_PRESETS.map((p) => (
+                <button
+                  key={p.input}
+                  type="button"
+                  onClick={() => handleLoadInput(p.input)}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition ${
+                    inputText === p.input
+                      ? 'bg-[#171A18] text-white border-[#171A18]'
+                      : 'bg-white text-primary-text border-border hover:bg-surface-muted'
+                  }`}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Direct Input & Token Buttons */}
+            <div className="space-y-2">
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  data-testid="pda-input"
+                  value={inputText}
+                  onChange={(e) => handleLoadInput(e.target.value)}
+                  placeholder="Enter r, h, f string (e.g. rrhhff)"
+                  className="flex-1 px-3 py-1.5 rounded-2xl border border-border bg-white font-mono text-xs font-bold text-primary-text focus:outline-none focus:ring-2 focus:ring-[#68DD79]"
+                />
+                <button
+                  type="button"
+                  onClick={handleClear}
+                  title="Clear input"
+                  className="p-1.5 rounded-xl border border-border bg-white hover:bg-red-50 text-secondary-text hover:text-red-600 transition"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => handleAppendToken('r')}
+                  className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#DCFADC] text-[#156024] border border-[#A5F5A6] text-[11px] font-mono font-bold hover:brightness-95 transition"
+                >
+                  <Plus className="w-3 h-3" /> Rise (r)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleAppendToken('h')}
+                  className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#EBE0FE] text-[#784FD8] border border-[#C5A8F8] text-[11px] font-mono font-bold hover:brightness-95 transition"
+                >
+                  <Plus className="w-3 h-3" /> Hold (h)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleAppendToken('f')}
+                  className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-300 text-[11px] font-mono font-bold hover:brightness-95 transition"
+                >
+                  <Plus className="w-3 h-3" /> Fall (f)
+                </button>
+                {inputText.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleRemoveLastToken}
+                    className="px-2 py-1 rounded-full border border-border bg-white text-[11px] font-semibold text-secondary-text hover:text-primary-text"
+                  >
+                    ⌫
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Playback Controls with Auto-Play */}
+            <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+              <button
+                type="button"
+                onClick={handleToggleAutoPlay}
+                disabled={fullResult.steps.length === 0}
+                className="flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#359D45] text-white hover:bg-[#2e873b] text-xs font-semibold transition disabled:opacity-40"
+              >
+                {isAutoPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                <span>{isAutoPlaying ? 'Pause' : 'Animate'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleStep}
+                disabled={activeStepCount >= fullResult.steps.length}
+                className="flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#242424] text-white hover:bg-black text-xs font-semibold transition disabled:opacity-40"
+              >
+                <SkipForward className="w-3.5 h-3.5" />
+                <span>Step ({activeStepCount}/{fullResult.steps.length})</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleRunFull}
+                className="flex items-center gap-1 px-3 py-1.5 rounded-full bg-surface-muted hover:bg-border text-primary-text text-xs font-semibold transition"
+              >
+                <span>Run Full</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleReset}
+                className="flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-surface-muted hover:bg-border text-primary-text text-xs font-medium transition"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Reset</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Verdict Callout */}
+          <div
+            data-testid="pda-result-banner"
+            className={`p-3.5 rounded-[20px] border ${
+              !isAtEnd
+                ? 'bg-[#EBE0FE]/60 border-[#C5A8F8] text-[#171A18]'
+                : fullResult.accepted
+                ? 'bg-[#DCFADC] border-[#A5F5A6] text-[#156024]'
+                : 'bg-amber-50 border-amber-200 text-amber-950'
+            }`}
+          >
+            <div className="flex items-center justify-between mb-1">
+              <span className="font-bold text-xs sm:text-sm">
+                {!isAtEnd
+                  ? `Stepping "${fullResult.inputString || 'ε'}" (${activeStepCount}/${fullResult.steps.length})`
+                  : fullResult.accepted
+                  ? 'Surge–Ebb Symmetry Accepted'
+                  : 'Surge–Ebb Symmetry Rejected'}
+              </span>
+              <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded-full bg-white text-[#171A18]">
+                {currentState}
+              </span>
+            </div>
+            <p className="text-[11px] leading-relaxed">
+              {!isAtEnd
+                ? lastStep
+                  ? `Rule ${lastStep.ruleId}: ${lastStep.note}`
+                  : 'Ready at q0 with stack [Z]. Click Animate or Step.'
+                : fullResult.haltReason}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Bottom Reference Row: Formal PDA Transition Rules (4 cols) + Trace & 12-Case Batch Suite (8 cols) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        {/* Left: Formal PDA Transition Table (4 cols) */}
+        <div className="lg:col-span-4 bg-surface rounded-[28px] border border-border shadow-panel p-5 sm:p-6 flex flex-col justify-between">
           <div>
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 rounded-2xl bg-[#DCFADC] text-[#227C34] flex items-center justify-center shrink-0">
-                <TableIcon className="w-5 h-5" />
+            <div className="flex items-center gap-2.5 mb-3">
+              <div className="w-9 h-9 rounded-2xl bg-[#DCFADC] text-[#227C34] flex items-center justify-center shrink-0">
+                <TableIcon className="w-4 h-4" />
               </div>
               <div>
-                <h3 className="text-lg font-bold text-primary-text leading-tight">
+                <h3 className="text-base font-bold text-primary-text leading-tight">
                   PDA Transition Rules
                 </h3>
-                <p className="text-xs text-secondary-text mt-0.5">
+                <p className="text-[11px] text-secondary-text">
                   δ(q, read, pop) → (q′, push)
                 </p>
               </div>
@@ -687,35 +895,31 @@ export const PdaPanel: React.FC = () => {
             </div>
           </div>
 
-          <div className="mt-4 pt-3 border-t border-border/60">
-            <div className="text-xs font-bold text-primary-text mb-1">Chomsky Hierarchy Note</div>
-            <div className="p-2.5 rounded-xl bg-surface-muted text-[11px] font-mono text-primary-text">
+          <div className="mt-3 pt-2.5 border-t border-border/60">
+            <div className="p-2 rounded-xl bg-surface-muted text-[11px] font-mono text-primary-text">
               Type-2 Context-Free: O(n) time, O(n) stack space
             </div>
           </div>
         </div>
-      </div>
 
-      {/* Bottom Row: Trace & 12-Case Batch Suite (7 cols) + PDA Sequence Simulator (5 cols) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left: Step Trace & Official 12-Case Suite (7 cols) */}
-        <div className="lg:col-span-7 bg-surface rounded-[28px] border border-border shadow-panel p-6 sm:p-7 flex flex-col justify-between">
+        {/* Right: Step Trace & Official 12-Case Suite (8 cols) */}
+        <div className="lg:col-span-8 bg-surface rounded-[28px] border border-border shadow-panel p-5 sm:p-6 flex flex-col justify-between">
           <div>
-            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-[#DCFADC] text-[#227C34] flex items-center justify-center shrink-0">
-                  <Activity className="w-5 h-5" />
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-2xl bg-[#DCFADC] text-[#227C34] flex items-center justify-center shrink-0">
+                  <Activity className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-lg font-bold text-primary-text leading-tight">
+                  <h3 className="text-base font-bold text-primary-text leading-tight">
                     {bottomTab === 'trace'
                       ? 'Instantaneous Descriptions & Stack Trace'
                       : 'Official 12-Case PDA Verification Suite'}
                   </h3>
-                  <p className="text-xs text-secondary-text mt-0.5">
+                  <p className="text-[11px] text-secondary-text">
                     {bottomTab === 'trace'
                       ? 'Step-by-step configuration (q, remaining input, stack)'
-                      : `${batchReport.passed}/${batchReport.total} PASS — Click any case to inspect in simulator`}
+                      : `${batchReport.passed}/${batchReport.total} PASS — Click any case to load into simulator`}
                   </p>
                 </div>
               </div>
@@ -734,10 +938,7 @@ export const PdaPanel: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    setBottomTab('batch');
-                    setBatchRan(true);
-                  }}
+                  onClick={() => setBottomTab('batch')}
                   data-testid="pda-batch-tab"
                   className={`px-3 py-1 rounded-full text-xs font-bold transition ${
                     bottomTab === 'batch'
@@ -751,7 +952,7 @@ export const PdaPanel: React.FC = () => {
             </div>
 
             {bottomTab === 'trace' ? (
-              <div className="overflow-x-auto rounded-2xl border border-border bg-white max-h-[270px] overflow-y-auto">
+              <div className="overflow-x-auto rounded-2xl border border-border bg-white max-h-[260px] overflow-y-auto">
                 <table className="w-full text-left text-xs">
                   <thead className="sticky top-0 bg-surface-muted/90 border-b border-border text-secondary-text text-[10px] uppercase">
                     <tr>
@@ -767,7 +968,7 @@ export const PdaPanel: React.FC = () => {
                     {shownSteps.length === 0 ? (
                       <tr>
                         <td colSpan={6} className="py-6 text-center text-secondary-text italic">
-                          Initial configuration: (q₀, {fullResult.inputString || 'ε'}, Z). Click Step or Run Full.
+                          Initial configuration: (q₀, {fullResult.inputString || 'ε'}, Z). Click Animate or Step.
                         </td>
                       </tr>
                     ) : (
@@ -801,7 +1002,7 @@ export const PdaPanel: React.FC = () => {
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-[#DCFADC] text-[#156024]">
-                    {batchRan ? `${batchReport.passed}/${batchReport.total} PASS` : 'Ready'}
+                    {batchReport.passed}/{batchReport.total} PASS
                   </span>
                   <div className="flex items-center gap-2">
                     <button
@@ -867,161 +1068,6 @@ export const PdaPanel: React.FC = () => {
                 </div>
               </div>
             )}
-          </div>
-        </div>
-
-        {/* Right: Interactive PDA Sequence Simulator (5 cols) */}
-        <div className="lg:col-span-5 bg-surface rounded-[28px] border border-border shadow-panel p-6 sm:p-7 flex flex-col justify-between gap-4">
-          <div className="space-y-4">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-[#DCFADC] text-[#227C34] flex items-center justify-center shrink-0">
-                  <Play className="w-5 h-5 fill-current" />
-                </div>
-                <div>
-                  <h3 className="text-lg font-bold text-primary-text leading-tight">
-                    PDA Sequence Simulator
-                  </h3>
-                  <p className="text-xs text-secondary-text mt-0.5">
-                    Test surge-ebb strings over Σ = &#123;r, h, f&#125;
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            {/* Presets */}
-            <div className="flex flex-wrap gap-1.5">
-              {PDA_PRESETS.map((p) => (
-                <button
-                  key={p.input}
-                  type="button"
-                  onClick={() => handleLoadInput(p.input)}
-                  className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition ${
-                    inputText === p.input
-                      ? 'bg-[#171A18] text-white border-[#171A18]'
-                      : 'bg-white text-primary-text border-border hover:bg-surface-muted'
-                  }`}
-                >
-                  {p.label}
-                </button>
-              ))}
-            </div>
-
-            {/* Direct Input & Token Buttons */}
-            <div className="space-y-2">
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  data-testid="pda-input"
-                  value={inputText}
-                  onChange={(e) => handleLoadInput(e.target.value)}
-                  placeholder="Enter r, h, f string (e.g. rrhhff)"
-                  className="flex-1 px-3.5 py-2 rounded-2xl border border-border bg-white font-mono text-xs font-bold text-primary-text focus:outline-none focus:ring-2 focus:ring-[#68DD79]"
-                />
-                <button
-                  type="button"
-                  onClick={handleClear}
-                  title="Clear input"
-                  className="p-2 rounded-xl border border-border bg-white hover:bg-red-50 text-secondary-text hover:text-red-600 transition"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleAppendToken('r')}
-                  className="flex items-center gap-1 px-3 py-1 rounded-full bg-[#DCFADC] text-[#156024] border border-[#A5F5A6] text-xs font-mono font-bold hover:brightness-95 transition"
-                >
-                  <Plus className="w-3 h-3" /> Rise (r)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleAppendToken('h')}
-                  className="flex items-center gap-1 px-3 py-1 rounded-full bg-[#EBE0FE] text-[#784FD8] border border-[#C5A8F8] text-xs font-mono font-bold hover:brightness-95 transition"
-                >
-                  <Plus className="w-3 h-3" /> Hold (h)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleAppendToken('f')}
-                  className="flex items-center gap-1 px-3 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-300 text-xs font-mono font-bold hover:brightness-95 transition"
-                >
-                  <Plus className="w-3 h-3" /> Fall (f)
-                </button>
-                {inputText.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={handleRemoveLastToken}
-                    className="px-2.5 py-1 rounded-full border border-border bg-white text-[11px] font-semibold text-secondary-text hover:text-primary-text"
-                  >
-                    ⌫ Backspace
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Playback Controls */}
-            <div className="flex items-center gap-2 flex-wrap">
-              <button
-                type="button"
-                onClick={handleStep}
-                disabled={activeStepCount >= fullResult.steps.length}
-                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#242424] text-white hover:bg-black text-xs font-semibold transition disabled:opacity-40"
-              >
-                <SkipForward className="w-3.5 h-3.5" />
-                <span>Step ({activeStepCount}/{fullResult.steps.length})</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleRunFull}
-                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#359D45] text-white hover:bg-[#2e873b] text-xs font-semibold transition"
-              >
-                <Play className="w-3.5 h-3.5" />
-                <span>Run Full</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleReset}
-                className="flex items-center gap-1 px-3 py-1.5 rounded-full bg-surface-muted hover:bg-border text-primary-text text-xs font-medium transition"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>Reset</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Verdict Callout */}
-          <div
-            data-testid="pda-result-banner"
-            className={`p-4 rounded-[22px] border ${
-              !isAtEnd
-                ? 'bg-[#EBE0FE]/60 border-[#C5A8F8] text-[#171A18]'
-                : fullResult.accepted
-                ? 'bg-[#DCFADC] border-[#A5F5A6] text-[#156024]'
-                : 'bg-amber-50 border-amber-200 text-amber-950'
-            }`}
-          >
-            <div className="flex items-center justify-between mb-1">
-              <span className="font-bold text-sm">
-                {!isAtEnd
-                  ? `Stepping through "${fullResult.inputString || 'ε'}"`
-                  : fullResult.accepted
-                  ? 'Surge–Ebb Symmetry Accepted'
-                  : 'Surge–Ebb Symmetry Rejected'}
-              </span>
-              <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded-full bg-white text-[#171A18]">
-                {currentState}
-              </span>
-            </div>
-            <p className="text-xs leading-relaxed">
-              {!isAtEnd
-                ? lastStep
-                  ? `Rule ${lastStep.ruleId}: ${lastStep.note}`
-                  : 'Ready at q0 with stack [Z].'
-                : fullResult.haltReason}
-            </p>
           </div>
         </div>
       </div>
