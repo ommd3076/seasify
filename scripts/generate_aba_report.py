@@ -290,17 +290,21 @@ def build_frontsheet(doc: Document) -> None:
     centered_line('BACHELOR OF ENGINEERING', 13, bold=True, color=NAVY, sa=6)
     centered_line('Submitted by:', 13, bold=True, underline=True, color=MAROON, sa=4)
 
-    # Table 0: Students
-    t0 = doc.add_table(rows=3, cols=2)
+    # Table 0: Students (3 members)
+    students = [
+        ('AMOGHA SHIVARAM', '4TV24CS017'),
+        ('ANNA JOHNSON', '4TV24CS024'),
+        ('ALIYA TABASSUM', '4TV24CS016'),
+    ]
+    t0 = doc.add_table(rows=1 + len(students), cols=2)
     t0.rows[0].cells[0].paragraphs[0].add_run('Name')
     t0.rows[0].cells[1].paragraphs[0].add_run('USN')
-    t0.rows[1].cells[0].paragraphs[0].add_run('OM M DODDAMANI')
-    t0.rows[1].cells[1].paragraphs[0].add_run('4VV24IS102')
-    t0.rows[2].cells[0].paragraphs[0].add_run('NIHAR U NAIDU')
-    t0.rows[2].cells[1].paragraphs[0].add_run('4VV24IS093')
+    for idx, (s_name, s_usn) in enumerate(students, start=1):
+        t0.rows[idx].cells[0].paragraphs[0].add_run(s_name)
+        t0.rows[idx].cells[1].paragraphs[0].add_run(s_usn)
     style_table(
         t0, [3.5, 2.2], header_bg='',
-        pad=(45, 45, 75, 75),
+        pad=(32, 32, 75, 75),
         align_cols={0: WD_ALIGN_PARAGRAPH.LEFT, 1: WD_ALIGN_PARAGRAPH.CENTER},
         bold_header=True, font_size=12, has_header=True,
     )
@@ -382,7 +386,7 @@ def build_report(page_map: Dict[str, str]) -> None:
         ('1.', 'Introduction', True, '1. Introduction'),
         ('1.1', '   Introduction to Finite & Pushdown Automata', False, '1.1 Introduction to Finite & Pushdown Automata'),
         ('1.2', '   Application of Automata in Coastal Telemetry', False, '1.2 Application of Automata in Coastal Telemetry'),
-        ('1.3', '   JFLAP 7.1 XML Modeling & Verification', False, '1.3 JFLAP 7.1 XML Modeling & Verification'),
+        ('1.3', '   JFLAP 7.1 XML Modeling & Live Deployment', False, '1.3 JFLAP 7.1 XML Modeling & Live Deployment'),
         ('2.', 'Problem Statement', True, '2. Problem Statement'),
         ('3.', 'System Design — Layer 1 (Minimal Tide DFA)', True, '3. System Design — Layer 1 (Minimal Tide DFA)'),
         ('3.1', '   Formal Specification & Regular Expression', False, '3.1 Formal Specification & Regular Expression'),
@@ -459,13 +463,15 @@ def build_report(page_map: Dict[str, str]) -> None:
         'its LIFO stack.'
     )
 
-    add_h2(doc, '1.3 JFLAP 7.1 XML Modeling & Verification')
+    add_h2(doc, '1.3 JFLAP 7.1 XML Modeling & Live Deployment')
     add_body(
         doc,
         'Seasify exports standard JFLAP 7.1 (Java Formal Languages and Automata Package) XML artifacts '
         'directly from its Pattern Engine: seasify_tide_dfa.jff (Type-3 FA) and seasify_surge_pda.jff '
         '(Type-2 PDA), together with official batch test suites (dfa_test_inputs.txt and pda_test_inputs.txt). '
-        'Both models are verified inside the live React + TypeScript simulator and deterministic test runner.'
+        'The complete web application is deployed live on Cloudflare Pages at https://seasify.pages.dev '
+        '(source repository: https://github.com/ommd3076/seasify), allowing interactive browser-based '
+        'execution and verification of both automata layers.'
     )
 
     # Section 2: Problem Statement
@@ -705,9 +711,10 @@ def build_report(page_map: Dict[str, str]) -> None:
     add_h2(doc, '5.3 Seasify Web Application Output')
     add_body(
         doc,
-        'Figures 5.1 through 5.6 show the live Seasify React + TypeScript application running across '
-        'coastal telemetry monitoring, Layer 1 DFA pattern recognition, and Layer 2 DPDA stack '
-        'simulation and 12-case batch verification.'
+        'Figures 5.1 through 5.6 show the live Seasify React + TypeScript application (deployed on '
+        'Cloudflare Pages at https://seasify.pages.dev and hosted at https://github.com/ommd3076/seasify) '
+        'running across coastal telemetry monitoring, Layer 1 DFA pattern recognition, and Layer 2 DPDA '
+        'side-by-side stack simulation and 12-case batch verification.'
     )
 
     add_figure(
@@ -787,23 +794,35 @@ def build_report(page_map: Dict[str, str]) -> None:
         doc,
         'Activity Based Assessment (ABA) evaluation rubric for Automata Theory (BCSAT503):'
     )
-    t_rubric = doc.add_table(rows=5, cols=4)
-    r_headers = ['Criteria', 'Max. marks', 'OM M DODDAMANI\n4VV24IS102', 'NIHAR U NAIDU\n4VV24IS093']
+    t_rubric = doc.add_table(rows=5, cols=5)
+    r_headers = [
+        'Criteria',
+        'Max. marks',
+        'AMOGHA\nSHIVARAM\n4TV24CS017',
+        'ANNA\nJOHNSON\n4TV24CS024',
+        'ALIYA\nTABASSUM\n4TV24CS016',
+    ]
     for c, h in enumerate(r_headers):
         t_rubric.rows[0].cells[c].paragraphs[0].add_run(h)
     rubric_rows = [
-        ('Design, Code and Demonstrate', '15', '', ''),
-        ('Report', '5', '', ''),
-        ('Total', '20', '', ''),
-        ('Scaled', '10', '', ''),
+        ('Design, Code and Demonstrate', '15', '', '', ''),
+        ('Report', '5', '', '', ''),
+        ('Total', '20', '', '', ''),
+        ('Scaled', '10', '', '', ''),
     ]
     for r_i, row_vals in enumerate(rubric_rows, start=1):
         for c_i, val in enumerate(row_vals):
             run = t_rubric.rows[r_i].cells[c_i].paragraphs[0].add_run(val)
             set_run_tnr(run, 12, bold=True)
     style_table(
-        t_rubric, [2.1, 1.1, 1.6, 1.6], header_bg='EFEFEF',
-        align_cols={0: WD_ALIGN_PARAGRAPH.LEFT, 1: WD_ALIGN_PARAGRAPH.CENTER, 2: WD_ALIGN_PARAGRAPH.CENTER, 3: WD_ALIGN_PARAGRAPH.CENTER},
+        t_rubric, [1.65, 0.85, 1.30, 1.30, 1.30], header_bg='EFEFEF',
+        align_cols={
+            0: WD_ALIGN_PARAGRAPH.LEFT,
+            1: WD_ALIGN_PARAGRAPH.CENTER,
+            2: WD_ALIGN_PARAGRAPH.CENTER,
+            3: WD_ALIGN_PARAGRAPH.CENTER,
+            4: WD_ALIGN_PARAGRAPH.CENTER,
+        },
     )
 
     doc.save(OUT_DOCX)
@@ -824,7 +843,7 @@ def parse_toc_pages(pdf_path: str) -> Dict[str, str]:
         '1. Introduction',
         '1.1 Introduction to Finite & Pushdown Automata',
         '1.2 Application of Automata in Coastal Telemetry',
-        '1.3 JFLAP 7.1 XML Modeling & Verification',
+        '1.3 JFLAP 7.1 XML Modeling & Live Deployment',
         '2. Problem Statement',
         '3. System Design — Layer 1 (Minimal Tide DFA)',
         '3.1 Formal Specification & Regular Expression',

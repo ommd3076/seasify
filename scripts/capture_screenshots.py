@@ -198,12 +198,14 @@ def main() -> None:
             step_btn = page.locator('button:has-text("Step (")')
             step_btn.click()
             step_btn.click()
+            page.get_by_test_id('pda-state-svg').scroll_into_view_if_needed()
             page.wait_for_timeout(300)
             page.screenshot(path=os.path.join(SHOTS_DIR, 'app_pda_step.png'))
 
             # 5. Layer 2 PDA Rejected (rrrhhhf)
             page.get_by_role('button', name='Run Full').click()
             page.get_by_test_id('pda-input').fill('rrrhhhf')
+            page.get_by_test_id('pda-state-svg').scroll_into_view_if_needed()
             page.wait_for_timeout(350)
             page.screenshot(path=os.path.join(SHOTS_DIR, 'app_pda_reject.png'))
 
